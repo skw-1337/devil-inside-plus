@@ -256,8 +256,10 @@ namespace DevilInsidePlus
             KeyPreview = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-            // echelle : la tele occupe environ 60 % de la hauteur utile de l'ecran
-            S = Math.Max(1f, Screen.PrimaryScreen.WorkingArea.Height * 0.54f / HauteurTele);
+            // echelle : au moins 62 % de la hauteur utile, et au moins 1,45 x le zoom Windows de l'ecran (texte lisible
+            // a 125-200 %), sans depasser 92 % de la hauteur utile. 1080p 100 % : 1,45 ; 1440p : 1,8 ; 1080p 150 % : 1,98.
+            float hauteur = Screen.PrimaryScreen.WorkingArea.Height;
+            S = Math.Max(1f, Math.Min(hauteur * 0.92f / HauteurTele, Math.Max(hauteur * 0.62f / HauteurTele, 1.45f * ZoomEcran())));
             ClientSize = new Size((int)(LargeurTele * S), (int)(HauteurTele * S));
             if (art != null)
             {
@@ -312,6 +314,23 @@ namespace DevilInsidePlus
             }
         }
         static bool Exterieur(Color c) { return c.R > 200 && c.G < 80 && c.B > 200; }
+
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
+
+        /// <summary>Zoom Windows de l'ecran principal (1 = 100 %, 1,5 = 150 %).</summary>
+        static float ZoomEcran()
+        {
+            try
+            {
+                uint x, y;
+                var b = Screen.PrimaryScreen.Bounds;
+                var centre = new POINT { x = b.X + b.Width / 2, y = b.Y + b.Height / 2 };
+                if (GetDpiForMonitor(MonitorFromPoint(centre, 1), 0, out x, out y) == 0 && x > 0) return x / 96f;
+            }
+            catch { } // Windows trop ancien pour shcore
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
+        }
 
         RectangleF Px(RectangleF t) { return new RectangleF(t.X * S, t.Y * S, t.Width * S, t.Height * S); }
 

@@ -17,7 +17,8 @@ namespace DevilInsidePlus
     class Morceau
     {
         public int Offset; public byte[] Avant, Apres;
-        public Morceau(int offset, byte[] avant, byte[] apres) { Offset = offset; Avant = avant; Apres = apres; }
+        public byte[][] Anciens;   // octets ecrits par d'anciennes versions du lanceur : reconnus, puis remplaces
+        public Morceau(int offset, byte[] avant, byte[] apres, params byte[][] anciens) { Offset = offset; Avant = avant; Apres = apres; Anciens = anciens; }
     }
 
     class Correctif
@@ -80,16 +81,32 @@ namespace DevilInsidePlus
                     0xEB, 0xCB,                                                 // jmp reessai
                     0x5B, 0x85, 0xC0, 0xC2, 0x14, 0x00 })),                     // fin : pop ebx ; test eax,eax ; ret 0x14
             // DirectInput (DXDispatch) : sans le focus, Acquire du clavier/souris echoue (DIERR_OTHERAPPHASPRIO) et le
-            // moteur s'arrete sur "cannot acquire keyboard/mouse". Lectures par image (0x593C40 clavier, 0x593D34 souris) :
-            // on sort de la boucle avec l'erreur, deja geree (aucune entree cette image). Les deux autres lectures
-            // (0x511CD3, 0x57E881) ne testent pas le resultat : elles attendent 50 ms et reessaient au lieu de s'arreter.
+            // moteur s'arrete sur "cannot acquire keyboard/mouse". Lectures par image : on saute la lecture de cette
+            // image, comme si le joueur ne touchait a rien (clavier 0x593C40 -> 0x408560 : touches relachees, puis
+            // 0x593CD5 ; souris 0x593D34 -> 0x408580 : deplacement et boutons a zero, puis 0x593D51). Sortir de la boucle
+            // avec l'erreur (version 1.0.0/1.0.1) menait au message fatal "keyboard/mouse handling" (0x593CC7/0x593EB6).
+            // Les deux autres lectures (0x511CD3, 0x57E881) ne font que vider le tampon : on sort de la boucle.
             new Correctif("entrees", "Keyboard and mouse: no fatal error without focus (Alt+Tab).",
                 new Morceau(0x111CD3, new byte[] { 0x50, 0x68, 0x24, 0xCB, 0x6C, 0x00, 0xE8, 0x12, 0x38, 0x08 },
-                                      new byte[] { 0x6A, 0x32, 0xFF, 0x15, 0x34, 0xB1, 0xBC, 0x00, 0xEB, 0x04 }),
+                                      new byte[] { 0xEB, 0x13, 0x24, 0xCB, 0x6C, 0x00, 0xE8, 0x12, 0x38, 0x08 },  // jmp 0x511CE8
+                                      new byte[] { 0x6A, 0x32, 0xFF, 0x15, 0x34, 0xB1, 0xBC, 0x00, 0xEB, 0x04 }), // 1.0.0/1.0.1
                 new Morceau(0x17E881, new byte[] { 0x50, 0x68, 0x24, 0xCB, 0x6C, 0x00, 0xE8, 0x64, 0x6C, 0x01 },
+                                      new byte[] { 0xE9, 0x2A, 0xFF, 0xFF, 0xFF, 0x00, 0xE8, 0x64, 0x6C, 0x01 },  // jmp 0x57E7B0
                                       new byte[] { 0x6A, 0x32, 0xFF, 0x15, 0x34, 0xB1, 0xBC, 0x00, 0xEB, 0x04 }),
-                new Morceau(0x193C40, new byte[] { 0x50, 0x68 }, new byte[] { 0xEB, 0xB1 }),
-                new Morceau(0x193D34, new byte[] { 0x50, 0x68 }, new byte[] { 0xEB, 0xB8 })),
+                new Morceau(0x193C40, new byte[] { 0x50, 0x68, 0x24, 0xCB, 0x6C },
+                                      new byte[] { 0xE9, 0x1B, 0x49, 0xE7, 0xFF },                                // jmp 0x408560
+                                      new byte[] { 0xEB, 0xB1, 0x24, 0xCB, 0x6C }),
+                new Morceau(0x193D34, new byte[] { 0x50, 0x68, 0x7C, 0x45, 0x6D },
+                                      new byte[] { 0xE9, 0x47, 0x48, 0xE7, 0xFF },                                // jmp 0x408580
+                                      new byte[] { 0xEB, 0xB8, 0x7C, 0x45, 0x6D }),
+                new Morceau(0x8560, Remplissage(21), new byte[] {
+                    0x57, 0xBF, 0x9C, 0xDC, 0xBB, 0x00,                         // push edi ; mov edi,0xBBDC9C (etat des 256 touches)
+                    0x31, 0xC0, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xF3, 0xAB,       // xor eax,eax ; mov ecx,64 ; rep stosd
+                    0x5F, 0xE9, 0x60, 0xB7, 0x18, 0x00 }),                      // pop edi ; jmp 0x593CD5 (lecture souris)
+                new Morceau(0x8580, Remplissage(25), new byte[] {
+                    0x31, 0xC0, 0x89, 0x44, 0x24, 0x18, 0x89, 0x44, 0x24, 0x1C, // xor eax,eax ; dx = dy = 0
+                    0x89, 0x44, 0x24, 0x20, 0x89, 0x44, 0x24, 0x24,             // dz = 0 ; boutons = 0
+                    0x31, 0xD2, 0xE9, 0xB8, 0xB7, 0x18, 0x00 })),               // xor edx,edx ; jmp 0x593D51 (applique l'etat vide)
         };
 
         static byte[] Remplissage(int n) { return Enumerable.Repeat((byte)0xCC, n).ToArray(); }
@@ -125,11 +142,16 @@ namespace DevilInsidePlus
 
         static bool Tous(byte[] d, Correctif c, bool apres) { return c.Morceaux.All(m => Egal(d, m.Offset, apres ? m.Apres : m.Avant)); }
 
-        /// <summary>"applique", "absent" ou "inconnu" pour l'exe actuel.</summary>
+        /// <summary>Octets connus : d'origine, corriges, ou ecrits par une ancienne version du lanceur.</summary>
+        static bool Connu(byte[] d, Morceau m) { return Egal(d, m.Offset, m.Avant) || Egal(d, m.Offset, m.Apres) || m.Anciens.Any(a => Egal(d, m.Offset, a)); }
+
+        /// <summary>"applique", "absent", "ancien" (version precedente du correctif) ou "inconnu" pour l'exe actuel.</summary>
         public string Etat(Correctif c)
         {
             var d = File.ReadAllBytes(Exe);
-            return Tous(d, c, true) ? "applique" : Tous(d, c, false) ? "absent" : "inconnu";
+            if (Tous(d, c, true)) return "applique";
+            if (Tous(d, c, false)) return "absent";
+            return c.Morceaux.All(m => Connu(d, m)) ? "ancien" : "inconnu";
         }
 
         public void AppliquerCorrectifs(Reglages r)
@@ -137,7 +159,7 @@ namespace DevilInsidePlus
             var d = File.ReadAllBytes(Exe);
             foreach (var c in Correctifs)
                 foreach (var m in c.Morceaux)
-                    if (!Egal(d, m.Offset, m.Avant) && !Egal(d, m.Offset, m.Apres))
+                    if (!Connu(d, m))
                     {
                         // tous les correctifs decoches : on joue avec l'exe tel quel, sans rien verifier ni ecrire
                         if (!Correctifs.Any(x => Actif(r, x))) { Journal.Note("Devil.exe non reconnu, aucun correctif demande : exe laisse tel quel"); return; }
