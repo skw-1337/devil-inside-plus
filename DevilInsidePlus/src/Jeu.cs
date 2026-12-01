@@ -58,16 +58,27 @@ namespace DevilInsidePlus
             // puis l'image est mise a l'echelle par la largeur : en 16:9 le haut et le bas sont rognes (image "zoomee").
             // Le fild [ecx+0xC4] (largeur de reference) appelle une routine qui multiplie par K = (4/3) / (L/H) :
             // champ vertical identique au 4:3, champ horizontal elargi (Hor+). K est ecrit a 0x408500 au lancement.
-            new Correctif("fov", "Hor+ field of view for widescreen (16:9, 21:9).",
+            // Plans au ralenti (trajectoires camera, 0x57C3C3) : l'objectif de depart et de fin du plan est la largeur de
+            // l'ecran en pixels (fild [ebx+0xBB]), et le champ vaut 2 atan(400 / objectif) : 64 degres en 640x480, mais
+            // 23 degres en 1920x1080 (gros plan brutal au debut et a la fin). On prend 640.0, deja present a 0x6A3860 :
+            // le cadrage du jeu d'origine en 640x480, a toute resolution.
+            new Correctif("fov", "Hor+ field of view for widescreen (16:9, 21:9); slow-motion shots framed as at 640x480.",
                 new Morceau(SiteFov, new byte[] { 0xDB, 0x81, 0xC4, 0x00, 0x00, 0x00 }, AppelRel(0x5B83D9, 0x4084F0)),
                 new Morceau(CaveFov, Remplissage(13), new byte[] {
                     0xDB, 0x81, 0xC4, 0x00, 0x00, 0x00,     // fild dword [ecx+0xC4]
                     0xD8, 0x0D, 0x00, 0x85, 0x40, 0x00,     // fmul dword [0x408500]
-                    0xC3 })),                               // ret
+                    0xC3 }),                                // ret
+                new Morceau(0x17C3C3, new byte[] { 0xDB, 0x83, 0xBB, 0x00, 0x00, 0x00 },
+                                      new byte[] { 0xD9, 0x05, 0x60, 0x38, 0x6A, 0x00 })),   // fld dword [0x6A3860] (640.0)
             // Lock d'une surface (0x59186C) : apres un Alt+Tab, DirectDraw renvoie DDERR_SURFACELOST et le moteur
-            // s'arrete sur "CDirectDrawSurface::Lock". Le Flip (0x59503A) gere deja ce cas avec RestoreAllSurfaces
-            // (0x595130) : on fait pareil pour Lock (restaure, attend 50 ms, reessaie, 20 fois au plus).
-            new Correctif("surfaces", "Alt+Tab back without DirectDraw error (surfaces restored).",
+            // s'arrete sur "CDirectDrawSurface::Lock" : on restaure (RestoreAllSurfaces 0x595130), on attend 50 ms et
+            // on reessaie, 20 fois au plus.
+            // Affichage (0x594FE0) : sur DDERR_SURFACELOST, le jeu restaure puis refait le Flip SANS FIN (jmp 0x594FFD),
+            // sans traiter les messages Windows. dgVoodoo garde les surfaces perdues tant que la fenetre du jeu n'est pas
+            // la fenetre active : si elle reapparait avant d'etre activee (WM_SIZE traite avant l'activation), le jeu se
+            // fige pour toujours ("ne repond pas"). On restaure une fois puis on saute l'image (jmp 0x595067) : la boucle
+            // du moteur traite les messages et reessaie a l'image suivante, comme quand la fenetre est reduite.
+            new Correctif("surfaces", "Alt+Tab back without DirectDraw error or freeze (lost surfaces restored).",
                 new Morceau(0x19186C, new byte[] { 0xFF, 0x50, 0x64, 0x85, 0xC0 }, new byte[] { 0xE8, 0x9F, 0x6C, 0xE7, 0xFF }),
                 new Morceau(0x8510, Remplissage(65), new byte[] {
                     0x53, 0xBB, 0x14, 0x00, 0x00, 0x00,                         // push ebx ; mov ebx,20
@@ -79,14 +90,19 @@ namespace DevilInsidePlus
                     0xE8, 0xEF, 0xCB, 0x18, 0x00,                               // call 0x595130 (RestoreAllSurfaces)
                     0x6A, 0x32, 0xFF, 0x15, 0x34, 0xB1, 0xBC, 0x00,             // Sleep(50)
                     0xEB, 0xCB,                                                 // jmp reessai
-                    0x5B, 0x85, 0xC0, 0xC2, 0x14, 0x00 })),                     // fin : pop ebx ; test eax,eax ; ret 0x14
+                    0x5B, 0x85, 0xC0, 0xC2, 0x14, 0x00 }),                      // fin : pop ebx ; test eax,eax ; ret 0x14
+                new Morceau(0x195053, new byte[] { 0xEB, 0xA8 }, new byte[] { 0xEB, 0x12 })),  // jmp 0x594FFD -> jmp 0x595067 (fin)
             // DirectInput (DXDispatch) : sans le focus, Acquire du clavier/souris echoue (DIERR_OTHERAPPHASPRIO) et le
             // moteur s'arrete sur "cannot acquire keyboard/mouse". Lectures par image : on saute la lecture de cette
             // image, comme si le joueur ne touchait a rien (clavier 0x593C40 -> 0x408560 : touches relachees, puis
             // 0x593CD5 ; souris 0x593D34 -> 0x408580 : deplacement et boutons a zero, puis 0x593D51). Sortir de la boucle
             // avec l'erreur (version 1.0.0/1.0.1) menait au message fatal "keyboard/mouse handling" (0x593CC7/0x593EB6).
             // Les deux autres lectures (0x511CD3, 0x57E881) ne font que vider le tampon : on sort de la boucle.
-            new Correctif("entrees", "Keyboard and mouse: no fatal error without focus (Alt+Tab).",
+            // Touches coincees : le clavier est lu en mode tampon (evenements appui/relache) et, tant que le jeu est
+            // inactif, DXDispatch saute toute la lecture (0x593BD0). Le relache d'un Alt+Tab est donc perdu : Alt et Tab
+            // restent "enfonces" (avec CameraEx sur Alt, le plan au ralenti se relance sans fin). Sur cette branche
+            // inactive, on vide l'etat des 256 touches (0x4085A0) avant la boucle de messages (0x593EC4).
+            new Correctif("entrees", "Keyboard and mouse: no fatal error without focus, no key stuck after Alt+Tab.",
                 new Morceau(0x111CD3, new byte[] { 0x50, 0x68, 0x24, 0xCB, 0x6C, 0x00, 0xE8, 0x12, 0x38, 0x08 },
                                       new byte[] { 0xEB, 0x13, 0x24, 0xCB, 0x6C, 0x00, 0xE8, 0x12, 0x38, 0x08 },  // jmp 0x511CE8
                                       new byte[] { 0x6A, 0x32, 0xFF, 0x15, 0x34, 0xB1, 0xBC, 0x00, 0xEB, 0x04 }), // 1.0.0/1.0.1
@@ -106,7 +122,13 @@ namespace DevilInsidePlus
                 new Morceau(0x8580, Remplissage(25), new byte[] {
                     0x31, 0xC0, 0x89, 0x44, 0x24, 0x18, 0x89, 0x44, 0x24, 0x1C, // xor eax,eax ; dx = dy = 0
                     0x89, 0x44, 0x24, 0x20, 0x89, 0x44, 0x24, 0x24,             // dz = 0 ; boutons = 0
-                    0x31, 0xD2, 0xE9, 0xB8, 0xB7, 0x18, 0x00 })),               // xor edx,edx ; jmp 0x593D51 (applique l'etat vide)
+                    0x31, 0xD2, 0xE9, 0xB8, 0xB7, 0x18, 0x00 }),                // xor edx,edx ; jmp 0x593D51 (applique l'etat vide)
+                new Morceau(0x193BD0, new byte[] { 0x0F, 0x84, 0xEE, 0x02, 0x00, 0x00 },
+                                      new byte[] { 0x0F, 0x84, 0xCA, 0x49, 0xE7, 0xFF }),                         // je 0x593EC4 -> je 0x4085A0
+                new Morceau(0x85A0, Remplissage(21), new byte[] {
+                    0x57, 0xBF, 0x9C, 0xDC, 0xBB, 0x00,                         // push edi ; mov edi,0xBBDC9C (etat des 256 touches)
+                    0x31, 0xC0, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xF3, 0xAB,       // xor eax,eax ; mov ecx,64 ; rep stosd
+                    0x5F, 0xE9, 0x0F, 0xB9, 0x18, 0x00 })),                     // pop edi ; jmp 0x593EC4 (boucle de messages)
         };
 
         static byte[] Remplissage(int n) { return Enumerable.Repeat((byte)0xCC, n).ToArray(); }

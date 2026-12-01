@@ -20,6 +20,9 @@ actually turn.
 | No CD music | `WINMM.dll` import redirected to the bundled `WinMX.dll` (CD audio emulator): music plays from `Music\Track02-17.ogg`. |
 | Image cropped / zoomed in 16:9 | **Hor+ field of view**: same vertical view as 4:3, wider horizontal view (76° → 92° in 16:9, optional extra up to +40 %). |
 | Alt+Tab ends the game (`DDERR_SURFACELOST`, `cannot acquire keyboard`) | Surfaces are restored and input is re-acquired instead of a fatal error. |
+| The game freezes ("not responding") when its window comes back without the focus | On a lost DirectDraw surface the display loop retried forever without processing Windows messages. It now skips the frame and retries on the next one. |
+| Endless slow-motion camera cuts after Alt+Tab | The game reads no input in the background, so the key releases of an Alt+Tab were lost and Alt stayed "pressed". With the camera key on Alt, the slow-motion shot restarted forever. Keys are now released while the game is in the background. |
+| Slow-motion shots open and close on a harsh zoom at high resolutions | Their lens came from the screen width in pixels (64° at 640x480, 23° at 1920x1080). With *Widescreen FOV* on, they are now framed as at 640x480. |
 
 Every executable patch is byte-checked before writing, reversible from the launcher, and the original
 `Devil.exe` is kept in `_DevilInsidePlus\originaux\`.
@@ -60,7 +63,11 @@ Drag the wood to move the TV. `DevilInsidePlus.exe /jouer` starts the game direc
 
 - Only **one** `Devil.exe` may run at a time: a second instance crashes at `0x0067B2FA`. The launcher refuses to
   start a second one; the old desktop shortcut to `Devil.exe` does not check.
-- The helicopter camera (key `C`) is broken in the original game.
+- Key `C` (*CameraEx*, "caméra d'exploration" in the French controls) is not a free or helicopter camera: it is the
+  original slow-motion shot. Time slows to 1/10 and the camera circles the character nearest the crosshair for about
+  five seconds, then comes back by itself. Holding the key chains shots; nothing happens if no character is in view
+  or if *Slow motion* is off. Do not bind it to Alt, Tab or Windows: every Alt+Tab would start a shot.
+- The game does not pause when it loses the focus (only the sound stops): pause it before switching windows.
 
 ## Building
 
