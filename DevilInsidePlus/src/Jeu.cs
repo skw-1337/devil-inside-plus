@@ -76,8 +76,9 @@ namespace DevilInsidePlus
             // Affichage (0x594FE0) : sur DDERR_SURFACELOST, le jeu restaure puis refait le Flip SANS FIN (jmp 0x594FFD),
             // sans traiter les messages Windows. dgVoodoo garde les surfaces perdues tant que la fenetre du jeu n'est pas
             // la fenetre active : si elle reapparait avant d'etre activee (WM_SIZE traite avant l'activation), le jeu se
-            // fige pour toujours ("ne repond pas"). On restaure une fois puis on saute l'image (jmp 0x595067) : la boucle
-            // du moteur traite les messages et reessaie a l'image suivante, comme quand la fenetre est reduite.
+            // fige pour toujours ("ne repond pas"). On restaure une fois, on rend 0 comme un Flip reussi et on saute l'image
+            // (xor eax,eax ; jmp 0x595067) : la boucle du moteur traite les messages et reessaie a l'image suivante, comme
+            // quand la fenetre est reduite.
             new Correctif("surfaces", "Alt+Tab back without DirectDraw error or freeze (lost surfaces restored).",
                 new Morceau(0x19186C, new byte[] { 0xFF, 0x50, 0x64, 0x85, 0xC0 }, new byte[] { 0xE8, 0x9F, 0x6C, 0xE7, 0xFF }),
                 new Morceau(0x8510, Remplissage(65), new byte[] {
@@ -91,7 +92,9 @@ namespace DevilInsidePlus
                     0x6A, 0x32, 0xFF, 0x15, 0x34, 0xB1, 0xBC, 0x00,             // Sleep(50)
                     0xEB, 0xCB,                                                 // jmp reessai
                     0x5B, 0x85, 0xC0, 0xC2, 0x14, 0x00 }),                      // fin : pop ebx ; test eax,eax ; ret 0x14
-                new Morceau(0x195053, new byte[] { 0xEB, 0xA8 }, new byte[] { 0xEB, 0x12 })),  // jmp 0x594FFD -> jmp 0x595067 (fin)
+                new Morceau(0x195048, new byte[] { 0xA1, 0xDC, 0xC6, 0xBB, 0x00, 0x8B, 0x0D, 0xD4, 0xC6, 0xBB, 0x00, 0xEB, 0xA8 },  // recharge ; jmp 0x594FFD
+                                      new byte[] { 0x31, 0xC0, 0xEB, 0x1B, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 },  // xor eax,eax ; jmp 0x595067
+                                      new byte[] { 0xA1, 0xDC, 0xC6, 0xBB, 0x00, 0x8B, 0x0D, 0xD4, 0xC6, 0xBB, 0x00, 0xEB, 0x12 })), // essai 1.0.3 non publie
             // DirectInput (DXDispatch) : sans le focus, Acquire du clavier/souris echoue (DIERR_OTHERAPPHASPRIO) et le
             // moteur s'arrete sur "cannot acquire keyboard/mouse". Lectures par image : on saute la lecture de cette
             // image, comme si le joueur ne touchait a rien (clavier 0x593C40 -> 0x408560 : touches relachees, puis
