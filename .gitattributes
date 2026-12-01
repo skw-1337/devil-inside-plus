@@ -1,0 +1,6 @@
+# line endings: normalized in the repository, batch files always CRLF on checkout (GitHub runner included)
+* text=auto
+*.bat text eol=crlf
+*.ico binary
+*.png binary
+*.exe binary

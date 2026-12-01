@@ -1,4 +1,5 @@
 @echo off
+setlocal
 rem Compile Devil Inside Plus avec le csc fourni par Windows (.NET Framework 4)
 cd /d "%~dp0"
 set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe

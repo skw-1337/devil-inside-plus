@@ -14,3 +14,6 @@ dgVoodoo.conf
 
 # Python
 __pycache__/
+
+# test build output (DevilInsidePlus\tester.bat)
+DevilInsidePlus/build/

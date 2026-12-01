@@ -1,5 +1,7 @@
 # Devil Inside Plus
 
+[![CI](https://github.com/skw-1337/devil-inside-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/skw-1337/devil-inside-plus/actions/workflows/ci.yml)
+
 A modern launcher for **The Devil Inside** (Gamesquad / Cryo Interactive, 2000) on Windows 10/11,
 in the spirit of [Nocturne Plus](https://github.com/skw-1337/nocturne-plus): one window, one **Launch** button,
 and the game runs at native resolution on a modern PC.
@@ -72,6 +74,10 @@ Drag the wood to move the TV. `DevilInsidePlus.exe /jouer` starts the game direc
 ## Building
 
 `DevilInsidePlus\compiler.bat` builds with the `csc` shipped with Windows (.NET Framework 4, x86). No other tool needed.
+`DevilInsidePlus\tester.bat` runs the launcher tests: patch bytes against a reference table, jump targets, updates from
+every released launcher version, restoring the original exe, configuration files. They need no game file: they build a
+synthetic `Devil.exe` from the reference bytes. Set `DEVIL_EXE` to an original 1.01 `Devil.exe` to also check those
+bytes against the real file. GitHub Actions builds the launcher and runs the tests on every push.
 Technical notes (causes, offsets, patches): [`DevilInsidePlus/TECHNICAL.md`](DevilInsidePlus/TECHNICAL.md).
 
 ## Credits

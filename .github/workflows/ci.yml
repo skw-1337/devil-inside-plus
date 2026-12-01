@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the launcher
+        shell: cmd
+        run: DevilInsidePlus\compiler.bat
+
+      - name: Run the tests
+        shell: cmd
+        run: DevilInsidePlus\tester.bat
+
+      - name: Keep the built launcher
+        uses: actions/upload-artifact@v7
+        with:
+          name: DevilInsidePlus
+          path: DevilInsidePlus/DevilInsidePlus.exe
+          if-no-files-found: error
